@@ -1,89 +1,87 @@
+{-# LANGUAGE DuplicateRecordFields #-}
+{-# LANGUAGE StrictData #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# LANGUAGE NoFieldSelectors #-}
 
 module PubGrub.Error (
-  Error (..),
+  PubGrubError,
+  PubGrubError' (..),
 
-  -- * DerivationTree
-  DerivationTree (..),
-  ExternalIncompat (..),
-  DerivedIncompat (..),
+  -- * DerivationGraph
+  DerivationGraph,
+  DerivationGraph' (..),
+  reportDerivationGraph,
 ) where
 
-import Data.Map (Map)
-import PubGrub.DependencyProvider (
-  DependencyProvider,
-  Package,
-  ResolutionError,
-  UnavailableError,
-  Version,
-  VersionRange,
- )
-import PubGrub.Term (Term)
+import Data.Text (Text)
+import PubGrub.DependencyProvider qualified as DP
+import PubGrub.Term (Term')
 
-data Error provider
-  = NoSolution (DerivationTree provider)
+type PubGrubError provider =
+  PubGrubError'
+    (DP.Package provider)
+    (DP.Version provider)
+    (DP.VersionRange provider)
+    (DP.UnavailableError provider)
+    (DP.ResolutionError provider)
+
+data PubGrubError' package version range unavailErr err
+  = NoSolution (DerivationGraph' package version range unavailErr)
   | RetrieveDepsError
-      { package :: Package provider
-      , version :: Version provider
-      , source :: ResolutionError provider
+      { package :: package
+      , version :: version
+      , source :: err
       }
   | ChooseVersionError
-      { package :: Package provider
-      , source :: ResolutionError provider
+      { package :: package
+      , source :: err
       }
-  | ShouldCancelError (ResolutionError provider)
+  | ShouldCancelError err
+  deriving (Show, Eq)
 
-deriving instance (DependencyProvider provider) => Show (Error provider)
-deriving instance (DependencyProvider provider) => Eq (Error provider)
+type DerivationGraph provider =
+  DerivationGraph'
+    (DP.Package provider)
+    (DP.Version provider)
+    (DP.VersionRange provider)
+    (DP.UnavailableError provider)
 
--- | Derivation tree resulting in the impossibility to solve the dependencies of our root package.
-data DerivationTree provider
-  = DerivationTreeExternal (ExternalIncompat provider)
-  | DerivationTreeDerived (DerivedIncompat provider)
-  deriving (Eq)
-
-deriving instance
-  ( Show (ExternalIncompat provider)
-  , Show (DerivedIncompat provider)
-  ) =>
-  Show (DerivationTree provider)
-
--- | Incompatibility that is not derived from other incompatibilities.
-data ExternalIncompat provider
-  = -- | Initial incompatibility aiming at picking the root package for the first decision.
-    NotRoot (Package provider) (Version provider)
+-- | Derivation graph explaining why solving the dependencies of our root
+-- package is impossible.
+data DerivationGraph' package version range unavailErr
+  = -- | Incompatibility derived from other incompatibilities.
+    DerivedIncompat
+      { terms :: [Term' package range]
+      , cause1 :: ~(DerivationGraph' package version range unavailErr)
+      , cause2 :: ~(DerivationGraph' package version range unavailErr)
+      }
+  | -- | Initial incompatibility aiming at picking the root package for the first decision.
+    NotRootIncompat
+      { package :: package
+      , version :: version
+      }
   | -- | There are no versions in the given set for this package.
-    NoVersions (Package provider) (VersionRange provider)
+    NoVersionsIncompat
+      { package :: package
+      , range :: range
+      }
   | -- | Incompatibility coming from the dependencies of a given package.
-    FromDependencyOf
-      (Package provider, VersionRange provider)
-      (Package provider, VersionRange provider)
+    IncompatFromDependency
+      { parent :: (package, range)
+      -- ^ @foo == 1@, in @foo == 1 depends on bar > 2@
+      , dependency :: (package, range)
+      -- ^ @bar > 2@, in @foo == 1 depends on bar > 2@
+      }
   | -- | The package is unusable for reasons outside pubgrub.
-    Custom (Package provider) (VersionRange provider) (UnavailableError provider)
+    CustomIncompat
+      { package :: package
+      , range :: range
+      , source :: unavailErr
+      }
+  deriving (Show, Eq)
 
-deriving instance
-  ( Show (Package provider)
-  , Show (Version provider)
-  , Show (VersionRange provider)
-  , Show (UnavailableError provider)
-  , Show (ResolutionError provider)
-  ) =>
-  Show (ExternalIncompat provider)
-deriving instance (DependencyProvider provider) => Eq (ExternalIncompat provider)
-
--- | Incompatibility derived from two others.
-data DerivedIncompat provider = DerivedIncompat
-  { terms :: Map (Package provider) (Term (VersionRange provider))
-  , sharedId :: Maybe Int
-  , cause1 :: DerivationTree provider
-  , cause2 :: DerivationTree provider
-  }
-
-deriving instance
-  ( Show (Package provider)
-  , Show (VersionRange provider)
-  , Show (DerivationTree provider)
-  ) =>
-  Show (DerivedIncompat provider)
-deriving instance (DependencyProvider provider) => Eq (DerivedIncompat provider)
+-- TODO: implement error reporting
+reportDerivationGraph ::
+  DerivationGraph' package version range unavailErr ->
+  Text
+reportDerivationGraph = error "TODO: reportDerivationGraph"
