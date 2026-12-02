@@ -72,13 +72,18 @@ fixtureDecoder = KDL.document $ do
     rootDeps <- KDL.nodeWith "root" $ KDL.children depsDecoder
     rest <-
       KDL.remainingNodesWith $ do
-        version <- KDL.argWith versionDecoder
+        versions <-
+          KDL.oneOf
+            [ (: []) <$> KDL.argWith versionDecoder
+            , KDL.propWith "versions" versionsDecoder
+            ]
         deps <- KDL.children depsDecoder
-        pure (version, deps)
+        pure (versions, deps)
     pure . Map.insert Nothing rootDeps . Map.fromList $
       [ (Just (name, version), deps)
       | (name, nodes) <- Map.toList rest
-      , (version, deps) <- nodes
+      , (versions, deps) <- nodes
+      , version <- versions
       ]
   result <- KDL.nodeWith "result" . KDL.children $ do
     mapOf $ KDL.argWith versionDecoder
@@ -90,6 +95,11 @@ fixtureDecoder = KDL.document $ do
       case mapM (readMaybe . Text.unpack) $ Text.splitOn "." s of
         Just vs -> pure $ makeVersion vs
         Nothing -> KDL.failM $ "Invalid version: " <> s
+  versionsDecoder =
+    KDL.withDecoder KDL.string $ \s -> do
+      case mapM (readMaybe . Text.unpack) $ Text.splitOn "-" s of
+        Just [lo, hi] -> pure [makeVersion [v] | v <- [lo .. hi]]
+        _ -> KDL.failM $ "Invalid versions: " <> s
   versionRangeDecoder =
     KDL.withDecoder KDL.string $ \s -> do
       maybe (KDL.failM $ "Invalid range: " <> s) pure $

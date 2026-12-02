@@ -1,0 +1,69 @@
+description "A pathological dependency graph that requires backtracking"
+
+dependencies {
+    root {
+        app "*"
+    }
+
+    app "2" {
+        lib ">= 2"
+        noise_1 "*"
+    }
+    app "1" {
+        noise_1 "*"
+    }
+
+    lib "1"
+    lib "2"
+
+    mid "1" {
+        lib "< 2"
+    }
+
+    noise_1 versions="1-10" { noise_2 "*"; }
+    noise_2 versions="1-10" { noise_3 "*"; }
+    noise_3 versions="1-10" { noise_4 "*"; }
+    noise_4 versions="1-10" { noise_5 "*"; }
+    noise_5 versions="1-10" { noise_6 "*"; }
+    noise_6 versions="1-10" { noise_7 "*"; }
+    noise_7 versions="1-10" { noise_8 "*"; }
+    noise_8 versions="1-10" { noise_9 "*"; }
+    noise_9 versions="1-10" { noise_10 "*"; }
+    noise_10 versions="1-10" { noise_11 "*"; }
+    noise_11 versions="1-10" { noise_12 "*"; }
+    noise_12 versions="1-10" { noise_13 "*"; }
+    noise_13 versions="1-10" { noise_14 "*"; }
+    noise_14 versions="1-10" { noise_15 "*"; }
+    noise_15 versions="1-10" { noise_16 "*"; }
+    noise_16 versions="1-10" { noise_17 "*"; }
+    noise_17 versions="1-10" { noise_18 "*"; }
+    noise_18 versions="1-10" { noise_19 "*"; }
+    noise_19 versions="1-10" { noise_20 "*"; }
+    noise_20 versions="1-10" { mid "*"; }
+}
+
+result {
+    app "1"
+    lib "1"
+    mid "1"
+    noise_1 "10"
+    noise_2 "10"
+    noise_3 "10"
+    noise_4 "10"
+    noise_5 "10"
+    noise_6 "10"
+    noise_7 "10"
+    noise_8 "10"
+    noise_9 "10"
+    noise_10 "10"
+    noise_11 "10"
+    noise_12 "10"
+    noise_13 "10"
+    noise_14 "10"
+    noise_15 "10"
+    noise_16 "10"
+    noise_17 "10"
+    noise_18 "10"
+    noise_19 "10"
+    noise_20 "10"
+}
