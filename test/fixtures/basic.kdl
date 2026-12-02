@@ -1,0 +1,29 @@
+description "A simple linear dependency graph"
+
+dependencies {
+    root {
+        a "== 2.0"
+    }
+
+    a "1.0"
+    a "2.0" {
+        b "< 2"
+    }
+    a "3.0"
+
+    b "1.0" {
+        c "> 2"
+    }
+    b "2.0"
+    b "3.0"
+
+    c "1.0"
+    c "2.0"
+    c "3.0"
+}
+
+result {
+    a "2.0"
+    b "1.0"
+    c "3.0"
+}

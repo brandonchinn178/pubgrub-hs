@@ -1,21 +1,34 @@
 {-# LANGUAGE LambdaCase #-}
 
 module PubGrub.TestUtils.VersionRange (
+  -- * Constructors
   rangeGTE,
   rangeLT,
   rangeCaret,
+
+  -- * Parser
+  parseRange,
 
   -- * Property tests
   genVersionRange,
 ) where
 
+import Control.Monad.Combinators.Expr qualified as Combinators
+import Data.Functor (($>))
 import Data.Interval qualified as Interval
 import Data.IntervalSet qualified as IntervalSet
+import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Version (makeVersion)
+import Data.Version qualified as Version
 import PubGrub.VersionRange (VersionRange (..), makeRange)
+import PubGrub.VersionRange qualified as VersionRange
 import Skeletest (Gen)
 import Skeletest.Prop.Gen qualified as Gen
 import Skeletest.Prop.Range qualified as Range
+import Text.ParserCombinators.ReadP (readP_to_S, (+++))
+import Text.ParserCombinators.ReadP qualified as ReadP
 
 rangeGTE :: [Int] -> VersionRange
 rangeGTE v = makeRange $ Interval.Finite (makeVersion v) Interval.<=..< Interval.PosInf
@@ -30,6 +43,42 @@ rangeCaret = \case
         hi = Interval.Finite . makeVersion $ v + 1 : map (const 0) vs
      in makeRange $ lo Interval.<=..< hi
   _ -> error "rangeCaret got an empty version"
+
+parseRange :: Text -> Maybe VersionRange
+parseRange = listToMaybe . mapMaybe getFullMatch . readP_to_S parse . Text.unpack
+ where
+  getFullMatch = \case
+    (a, "") -> Just a
+    _ -> Nothing
+
+  parse = parseFull +++ parseRangeExpr
+  parseFull = VersionRange.full <$ ReadP.string "*"
+  parseRangeExpr =
+    Combinators.makeExprParser
+      ( ReadP.choice
+          [ ReadP.between (token "(") (token ")") parseRangeExpr
+          , parseRangeExprSingle
+          ]
+      )
+      [
+        [ Combinators.InfixL (VersionRange.intersection <$ token "&&")
+        , Combinators.InfixL (VersionRange.union <$ token "||")
+        ]
+      ]
+  parseRangeExprSingle = do
+    op <-
+      ReadP.choice
+        [ token "<" $> \v -> makeRange $ Interval.NegInf Interval.<..< Interval.Finite v
+        , token "<=" $> \v -> makeRange $ Interval.NegInf Interval.<..<= Interval.Finite v
+        , token "!=" $> \v -> VersionRange.complement $ VersionRange.singleton v
+        , token "==" $> \v -> VersionRange.singleton v
+        , token ">" $> \v -> makeRange $ Interval.Finite v Interval.<..< Interval.PosInf
+        , token ">=" $> \v -> makeRange $ Interval.Finite v Interval.<=..< Interval.PosInf
+        ]
+    version <- Version.parseVersion <* ReadP.skipSpaces
+    pure $ op version
+
+  token s = ReadP.string s <* ReadP.skipSpaces
 
 genVersionRange :: Gen VersionRange
 genVersionRange = VersionRange . IntervalSet.fromList <$> genIntervals

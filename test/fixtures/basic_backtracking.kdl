@@ -1,0 +1,31 @@
+description "A simple dependency graph that requires backtracking"
+
+dependencies {
+    root {
+        a "*"
+        b "*"
+    }
+
+    // a == 2.0 is selected first because it's newer, but it
+    // conflicts with b, so it must backtrack
+    a "1.0" {
+        c ">= 1 && < 2"
+    }
+    a "2.0" {
+        c ">= 2"
+    }
+
+    b "1.0" {
+        c ">= 1 && < 2"
+    }
+
+    c "1.0"
+    c "1.1"
+    c "2.0"
+}
+
+result {
+    a "1.0"
+    b "1.0"
+    c "1.1"
+}

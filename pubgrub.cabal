@@ -15,6 +15,7 @@ build-type: Simple
 extra-source-files:
   README.md
   CHANGELOG.md
+  test/fixtures/**/*.kdl
 
 source-repository head
   type: git
@@ -66,8 +67,12 @@ test-suite pubgrub-tests
       base
     , containers
     , data-interval
+    , filepath
+    , kdl-hs >= 1.1.0
+    , parser-combinators
     , pubgrub
     , skeletest >= 0.4
     , text
+    , unliftio
   default-language: GHC2021
   ghc-options: -Wall -Wcompat
