@@ -6,8 +6,14 @@
 {-# LANGUAGE NoFieldSelectors #-}
 
 module PubGrub.Solver.PartialSolution (
+  -- * PartialSolution
   PartialSolution,
   PartialSolution',
+
+  -- ** Constructors
+  empty,
+
+  -- * Assignment
   Assignment,
   Assignment' (..),
   AssignmentDecision,
@@ -15,8 +21,8 @@ module PubGrub.Solver.PartialSolution (
   AssignmentDerivation,
   AssignmentDerivation' (..),
 
-  -- * Constructors
-  empty,
+  -- ** Queries
+  splitWhenSatisfied,
 ) where
 
 import Data.Foldable qualified as Seq (toList)
@@ -26,6 +32,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Sequence (Seq)
 import Data.Sequence qualified as Seq
+import Data.Set qualified as Set
 import Data.Word (Word32)
 import GHC.Records (HasField (..))
 import PubGrub.DependencyProvider qualified as DP
@@ -254,18 +261,34 @@ instance
     Assignment_Decision assignment -> Term.new assignment.package (VersionRange.singleton assignment.version)
     Assignment_Derivation assignment -> assignment.term
 
-instance
-  (Eq package, IsVersionRange range, version ~ VersionRange.Version range) =>
-  HasField
-    "getSatisfiability"
-    (Seq (Assignment' package version range unavailErr))
-    ( Incompatibility' package version range unavailErr ->
-      Incompatibility.Satisfiability' package range
+-- | @splitWhenSatisfied incompat terms0 assignments@ returns
+-- @Just (prefix, term)@, where:
+--
+--   * @prefix <> [term] `isPrefixOf` assignments@
+--   * @terms0 <> prefix `satisfies` incompat /= Satisfies@
+--   * @terms0 <> prefix <> [term] `satisfies` incompat == Satisfies@
+--
+-- Returns @Nothing@ if @assignments@ does not satisfy @incompat@.
+splitWhenSatisfied ::
+  (Ord package, IsVersionRange range, version ~ VersionRange.Version range) =>
+  Incompatibility' package version range unavailErr ->
+  Map package (Term' package range) ->
+  Seq (Assignment' package version range unavailErr) ->
+  Maybe
+    ( Seq (Assignment' package version range unavailErr)
+    , Assignment' package version range unavailErr
     )
-  where
-  getField = Incompatibility.getSatisfiability . map toTerm . Seq.toList
-   where
-    toTerm = \case
-      Assignment_Decision a -> fromDecision a
-      Assignment_Derivation a -> a.term
-    fromDecision dec = Term.new dec.package (VersionRange.singleton dec.version)
+splitWhenSatisfied incompat terms0 assignments0 = go 0 terms0 assignments0
+ where
+  incompatPkgs = Set.fromList incompat.packages
+
+  go _ _ Seq.Empty = Nothing
+  go !i !terms (a Seq.:<| rest)
+    | a.package `Set.member` incompatPkgs =
+        let terms' = Map.insertWith (.intersect) a.package a.term terms
+            filteredTerms = Map.elems $ Map.restrictKeys terms' incompatPkgs
+         in case Incompatibility.getSatisfiability filteredTerms incompat of
+              Incompatibility.Satisfies -> Just (Seq.take i assignments0, a)
+              _ -> go (i + 1) terms' rest
+    | otherwise =
+        go (i + 1) terms rest

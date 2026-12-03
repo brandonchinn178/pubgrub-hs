@@ -20,10 +20,10 @@ module PubGrub (
 
 import Control.Applicative (asum)
 import Control.Monad (when)
-import Data.Foldable (find, foldlM)
+import Data.Foldable (foldlM)
 import Data.Foldable qualified as Seq (toList)
+import Data.Map qualified as Map
 import Data.Map.Strict (Map)
-import Data.Sequence qualified as Seq
 import Data.Set qualified as Set
 import PubGrub.DependencyProvider (
   Dependencies,
@@ -215,8 +215,8 @@ conflictResolution incompat0 = go incompat0
     -- `incompatibility` that refers to the same package `term`.
     assignments <- readState (.partialSolution.assignments)
     (satisfierPrefix, satisfier) <-
-      case find (isSatisfiedBy incompat) $ Seq.inits assignments of
-        Just (prefix Seq.:|> satisfier) -> pure (prefix, satisfier)
+      case PartialSolution.splitWhenSatisfied incompat Map.empty assignments of
+        Just (prefix, satisfier) -> pure (prefix, satisfier)
         _ -> error $ "conflict resolution unexpectedly failed to find satisfier: " <> show (incompat, assignments)
     term <-
       case incompat.get satisfier.package of
@@ -228,8 +228,8 @@ conflictResolution incompat0 = go incompat0
     -- and including that assignment plus `satisfier`. Call this
     -- `previousSatisfier`.
     let previousSatisfier =
-          case find (isSatisfiedBy incompat . (Seq.|> satisfier)) $ Seq.inits satisfierPrefix of
-            Just (_ Seq.:|> s) -> Just s
+          case PartialSolution.splitWhenSatisfied incompat (Map.singleton satisfier.package satisfier.term) satisfierPrefix of
+            Just (_, s) -> Just s
             _ -> Nothing
 
     -- Let `previousSatisfierLevel` be `previousSatisfier`'s decision level, or
@@ -285,9 +285,6 @@ conflictResolution incompat0 = go incompat0
         _ -> pure False
     when isNoSolution $ do
       throwError $ NoSolution incompat.source
-
-  isSatisfiedBy incompat assignments =
-    assignments.getSatisfiability incompat == Incompatibility.Satisfies
 
 decisionMaking ::
   (IsDependencyProvider provider) =>
