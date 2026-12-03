@@ -1,0 +1,10 @@
+cabal-version: 3.0
+
+name: sandbox
+version: 0
+
+executable sandbox
+  main-is: sandbox.hs
+  build-depends: base, containers, data-interval, pubgrub, text
+  ghc-options: -O2 -rtsopts
+  default-language: GHC2024

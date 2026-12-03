@@ -1,0 +1,93 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+import Control.Monad (forM_)
+import Data.Functor.Identity (runIdentity)
+import Data.Interval qualified as Interval
+import Data.Map (Map)
+import Data.Map qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Data.Version (Version, makeVersion, showVersion)
+import PubGrub qualified
+import PubGrub.DependencyProvider (OfflineDependencyProvider (..))
+import PubGrub.VersionRange (VersionRange, makeRange)
+import PubGrub.VersionRange qualified as VersionRange
+import System.Exit (exitFailure)
+
+{----- Input -----}
+
+rootPackageDeps :: [(Package, VersionRange)]
+rootPackageDeps =
+  [ dep "a" VersionRange.full
+  ]
+
+inputPackages :: Map Package (Map Version [(Package, VersionRange)])
+inputPackages =
+  makePackages $
+    [ package "a" 1 $
+        [ dep "b" VersionRange.full
+        ]
+    , package "b" 1 $
+        [ dep "c" VersionRange.full
+        ]
+    , package "c" 1 []
+    ]
+
+expected :: Map Package Version
+expected =
+  Map.fromList $
+    [ ("a", makeVersion [1])
+    , ("b", makeVersion [1])
+    , ("c", makeVersion [1])
+    ]
+
+{----- Runner -----}
+
+main :: IO ()
+main = do
+  let provider =
+        OfflineDependencyProvider $
+          Map.singleton rootPackage (Map.singleton rootVersion rootPackageDeps)
+            <> inputPackages
+  result <-
+    either (error . show) pure . runIdentity $
+      PubGrub.resolve provider rootPackage rootVersion
+  let actual = Map.delete rootPackage result
+
+  if actual == expected
+    then do
+      putStrLn "Success"
+    else do
+      putStrLn "Failure"
+      putStrLn "===== Expected ====="
+      forM_ (Map.toList expected) $ \(pkg, ver) -> do
+        putStrLn $ Text.unpack pkg <> " = " <> showVersion ver
+      putStrLn "===== Actual ====="
+      forM_ (Map.toList $ Map.delete rootPackage actual) $ \(pkg, ver) -> do
+        putStrLn $ Text.unpack pkg <> " = " <> showVersion ver
+      exitFailure
+
+type Package = Text
+
+rootPackage :: Package
+rootPackage = "root"
+
+rootVersion :: Version
+rootVersion = makeVersion [0, 0, 0]
+
+makePackages ::
+  [(Package, Map Version [(Package, VersionRange)])] ->
+  Map Package (Map Version [(Package, VersionRange)])
+makePackages = Map.fromListWith (<>)
+
+package :: Package -> Int -> [(Package, VersionRange)] -> (Package, Map Version [(Package, VersionRange)])
+package name v deps = (name, Map.singleton (makeVersion [v]) deps)
+
+dep :: Package -> VersionRange -> (Package, VersionRange)
+dep = (,)
+
+rangeGTE :: Int -> VersionRange
+rangeGTE v = makeRange $ Interval.Finite (makeVersion [v]) Interval.<=..< Interval.PosInf
+
+rangeLT :: Int -> VersionRange
+rangeLT v = makeRange $ Interval.NegInf Interval.<..< Interval.Finite (makeVersion [v])
