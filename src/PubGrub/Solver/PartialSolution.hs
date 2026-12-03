@@ -20,6 +20,8 @@ module PubGrub.Solver.PartialSolution (
 ) where
 
 import Data.Foldable qualified as Seq (toList)
+import Data.Map.Lazy qualified as Lazy (Map)
+import Data.Map.Lazy qualified as Lazy.Map
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Sequence (Seq)
@@ -48,10 +50,24 @@ type PartialSolution provider =
 data PartialSolution' package version range unavailErr
   = PartialSolution
   { _assignments :: Seq (Assignment' package version range unavailErr)
-  , currDecisionLevel :: DecisionLevel
+  , _currDecisionLevel :: ~DecisionLevel
   -- ^ Invariant: currDecisionLevel = length (filter isDecision assignments)
+  , _cachedTerms :: ~(Lazy.Map package (Term' package range))
+  -- ^ Cached intersection of all terms for each package in assignments.
+  --
+  -- Invariant: cachedTerms = Map.fromListWith (.intersect) [(a.package, a.term) | a <- assignments]
   }
   deriving (Show, Eq)
+
+recomputeInvariants ::
+  (Ord package, IsVersionRange range, version ~ VersionRange.Version range) =>
+  PartialSolution' package version range unavailErr ->
+  PartialSolution' package version range unavailErr
+recomputeInvariants partialSolution =
+  partialSolution
+    { _currDecisionLevel = fromIntegral . length $ Seq.filter (.isDecision) partialSolution.assignments
+    , _cachedTerms = Lazy.Map.fromListWith (.intersect) [(a.package, a.term) | a <- Seq.toList partialSolution.assignments]
+    }
 
 type Assignment provider =
   Assignment'
@@ -105,7 +121,8 @@ empty :: PartialSolution' package version range unavailErr
 empty =
   PartialSolution
     { _assignments = Seq.empty
-    , currDecisionLevel = 0
+    , _currDecisionLevel = 0
+    , _cachedTerms = Lazy.Map.empty
     }
 
 instance
@@ -130,6 +147,7 @@ instance
       ]
 
 instance
+  (Ord package, IsVersionRange range, version ~ VersionRange.Version range) =>
   HasField
     "filter"
     (PartialSolution' package version range unavailErr)
@@ -137,16 +155,12 @@ instance
       PartialSolution' package version range unavailErr
     )
   where
-  getField partialSolution f =
-    partialSolution
-      { _assignments = assignments
-      , -- Recompute
-        currDecisionLevel = fromIntegral . length $ Seq.filter (.isDecision) assignments
-      }
+  getField partialSolution f = recomputeInvariants partialSolution{_assignments = assignments}
    where
     assignments = Seq.filter f partialSolution.assignments
 
 instance
+  (Ord package, IsVersionRange range) =>
   HasField
     "addDerivation"
     (PartialSolution' package version range unavailErr)
@@ -158,16 +172,18 @@ instance
   getField partialSolution term cause =
     partialSolution
       { _assignments = partialSolution.assignments Seq.|> Assignment_Derivation newDerivation
+      , _cachedTerms = Lazy.Map.insertWith (.intersect) term.package term partialSolution._cachedTerms
       }
    where
     newDerivation =
       AssignmentDerivation
         { term
         , cause
-        , decisionLevel = partialSolution.currDecisionLevel
+        , decisionLevel = partialSolution._currDecisionLevel
         }
 
 instance
+  (Ord package, IsVersionRange range, version ~ VersionRange.Version range) =>
   HasField
     "addDecision"
     (PartialSolution' package version range unavailErr)
@@ -179,10 +195,12 @@ instance
   getField partialSolution package version =
     partialSolution
       { _assignments = partialSolution.assignments Seq.|> Assignment_Decision newDecision
-      , currDecisionLevel = level
+      , _currDecisionLevel = level
+      , _cachedTerms = Lazy.Map.insertWith (.intersect) package term partialSolution._cachedTerms
       }
    where
-    level = partialSolution.currDecisionLevel + 1
+    level = partialSolution._currDecisionLevel + 1
+    term = Term.new package (VersionRange.singleton version)
     newDecision =
       AssignmentDecision
         { package
@@ -191,7 +209,7 @@ instance
         }
 
 instance
-  (Eq package, IsVersionRange range, version ~ VersionRange.Version range) =>
+  (Ord package, IsVersionRange range, version ~ VersionRange.Version range) =>
   HasField
     "getSatisfiability"
     (PartialSolution' package version range unavailErr)
@@ -199,9 +217,14 @@ instance
       Incompatibility.Satisfiability' package range
     )
   where
-  getField = Incompatibility.getSatisfiability . toTerms
+  getField partialSolution incompat =
+    Incompatibility.getSatisfiability terms incompat
    where
-    toTerms = map (.term) . Seq.toList . (.assignments)
+    terms =
+      [ term
+      | package <- map (.package) incompat.toList
+      , Just term <- pure $ Lazy.Map.lookup package partialSolution._cachedTerms
+      ]
 
 {----- Assignment API -----}
 
