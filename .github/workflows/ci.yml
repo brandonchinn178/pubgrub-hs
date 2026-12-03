@@ -107,5 +107,5 @@ jobs:
       -
         uses: actions/upload-artifact@v7
         with:
-          name: pubgrub-sdist
-          path: pubgrub-*.tar.gz
+          name: pubgrub-organic-sdist
+          path: pubgrub-organic-*.tar.gz

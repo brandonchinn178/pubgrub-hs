@@ -5,6 +5,6 @@ version: 0
 
 executable sandbox
   main-is: sandbox.hs
-  build-depends: base, containers, data-interval, pubgrub, text
+  build-depends: base, containers, data-interval, pubgrub-organic, text
   ghc-options: -O2 -rtsopts
   default-language: GHC2024

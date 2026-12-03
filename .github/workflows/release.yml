@@ -15,7 +15,7 @@ jobs:
         uses: haskell-actions/parse-cabal-file@v1
         id: cabal_file
         with:
-          cabal_file: pubgrub.cabal
+          cabal_file: pubgrub-organic.cabal
     outputs:
       version: ${{ steps.cabal_file.outputs.version }}
 
@@ -53,7 +53,7 @@ jobs:
       -
         uses: actions/download-artifact@v7
         with:
-          name: pubgrub-sdist
+          name: pubgrub-organic-sdist
           path: ./.release/sdist/
       -
         id: hackage_token_secret

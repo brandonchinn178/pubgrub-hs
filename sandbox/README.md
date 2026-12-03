@@ -1,4 +1,4 @@
-This directory contains a sandbox to manually test and profile pubgrub.
+This directory contains a sandbox to manually test and profile `pubgrub-organic`.
 
 ## Quickstart
 

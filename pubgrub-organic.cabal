@@ -1,11 +1,11 @@
 cabal-version: 3.0
 
-name: pubgrub
+name: pubgrub-organic
 version: 0.0.1
 synopsis: Haskell implementation of the PubGrub algorithm
 description: Haskell implementation of the PubGrub algorithm.
-homepage: https://github.com/brandonchinn178/pubgrub#readme
-bug-reports: https://github.com/brandonchinn178/pubgrub/issues
+homepage: https://github.com/brandonchinn178/pubgrub-organic#readme
+bug-reports: https://github.com/brandonchinn178/pubgrub-organic/issues
 author: Brandon Chinn <brandonchinn178@gmail.com>
 maintainer: Brandon Chinn <brandonchinn178@gmail.com>
 license: BSD-3-Clause
@@ -19,7 +19,7 @@ extra-source-files:
 
 source-repository head
   type: git
-  location: https://github.com/brandonchinn178/pubgrub
+  location: https://github.com/brandonchinn178/pubgrub-organic
 
 library
   hs-source-dirs: src
@@ -70,7 +70,7 @@ test-suite pubgrub-tests
     , filepath
     , kdl-hs >= 1.1.0
     , parser-combinators
-    , pubgrub
+    , pubgrub-organic
     , skeletest >= 0.4
     , text
     , unliftio
